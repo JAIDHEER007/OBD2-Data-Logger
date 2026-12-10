@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="Helvetica, Arial, sans-serif">
+  <title>Wiring: Freematics ONE+ Model A, ESP32-C3 SuperMini and DS3231</title>
+  <defs>
+    <marker id="arrG" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2e9e3e"/>
+    </marker>
+    <marker id="arrW" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+
+  <!-- background and heading -->
+  <rect x="0" y="0" width="1000" height="560" fill="#ffffff"/>
+  <text x="20" y="30" font-size="20" font-weight="bold" fill="#111">Wiring: Freematics ONE+ Model A, ESP32-C3 SuperMini, DS3231</text>
+  <text x="20" y="50" font-size="13" fill="#555">Time link: logger to bridge over UART (115200 8N1). RTC link: bridge to DS3231 over I2C.</text>
+
+  <!-- ===== Left: Freematics ONE+ Model A ===== -->
+  <rect x="20" y="70" width="270" height="360" rx="8" fill="#ffffff" stroke="#333" stroke-width="2"/>
+  <text x="155" y="96" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">Freematics ONE+ Model A</text>
+
+  <rect x="36" y="108" width="238" height="40" rx="4" fill="#eaf3ff" stroke="#6b9bd1"/>
+  <text x="46" y="126" font-size="13" fill="#111">microSD 32 GB FAT32</text>
+  <text x="46" y="142" font-size="13" fill="#111">(SPI, CS=GPIO5)</text>
+
+  <text x="284" y="190" font-size="13" font-weight="bold" text-anchor="end" fill="#111">Molex I/O (4-pin)</text>
+  <rect x="262" y="200" width="26" height="170" rx="3" fill="#f7f7f7" stroke="#555"/>
+  <circle cx="276" cy="220" r="4" fill="#333"/>
+  <circle cx="276" cy="265" r="4" fill="#333"/>
+  <circle cx="276" cy="310" r="4" fill="#333"/>
+  <circle cx="276" cy="355" r="4" fill="#333"/>
+
+  <text x="252" y="225" font-size="13" text-anchor="end" fill="#111">1 GND</text>
+  <text x="252" y="270" font-size="13" text-anchor="end" fill="#111">2 GPIO26 (TX)</text>
+  <text x="252" y="306" font-size="13" text-anchor="end" fill="#111">3 VCC 5 V</text>
+  <text x="252" y="324" font-size="13" text-anchor="end" fill="#111">switched by GPIO12</text>
+  <text x="252" y="360" font-size="13" text-anchor="end" fill="#111">4 GPIO34 (RX)</text>
+
+  <rect x="36" y="392" width="238" height="28" rx="4" fill="#eeeeee" stroke="#888"/>
+  <text x="46" y="411" font-size="13" fill="#111">USB (console / flashing)</text>
+
+  <!-- ===== Middle: ESP32-C3 SuperMini ===== -->
+  <rect x="470" y="70" width="230" height="360" rx="8" fill="#ffffff" stroke="#333" stroke-width="2"/>
+  <text x="585" y="96" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">ESP32-C3 SuperMini</text>
+
+  <rect x="486" y="132" width="198" height="60" rx="4" fill="#fff5f5" stroke="#c0392b" stroke-dasharray="4 3"/>
+  <text x="494" y="150" font-size="13" font-weight="bold" fill="#7b1d13">keep free (strapping):</text>
+  <text x="494" y="168" font-size="13" fill="#7b1d13">GPIO8 (LED)</text>
+  <text x="494" y="184" font-size="13" fill="#7b1d13">GPIO9 (BOOT)</text>
+
+  <text x="486" y="224" font-size="13" fill="#111">G</text>
+  <text x="486" y="269" font-size="13" fill="#111">GPIO3 (RX)</text>
+  <text x="486" y="314" font-size="13" fill="#111">5V</text>
+  <text x="486" y="359" font-size="13" fill="#111">GPIO4 (TX)</text>
+
+  <text x="684" y="224" font-size="13" text-anchor="end" fill="#111">3.3 V</text>
+  <text x="684" y="269" font-size="13" text-anchor="end" fill="#111">G</text>
+  <text x="684" y="314" font-size="13" text-anchor="end" fill="#111">GPIO6 (SDA)</text>
+  <text x="684" y="359" font-size="13" text-anchor="end" fill="#111">GPIO7 (SCL)</text>
+
+  <rect x="486" y="380" width="198" height="26" rx="4" fill="#eeeeee" stroke="#888"/>
+  <text x="585" y="397" font-size="13" text-anchor="middle" fill="#111">USB-C (flashing / debug)</text>
+
+  <circle cx="470" cy="220" r="4" fill="#333"/>
+  <circle cx="470" cy="265" r="4" fill="#333"/>
+  <circle cx="470" cy="310" r="4" fill="#333"/>
+  <circle cx="470" cy="355" r="4" fill="#333"/>
+  <circle cx="700" cy="220" r="4" fill="#333"/>
+  <circle cx="700" cy="265" r="4" fill="#333"/>
+  <circle cx="700" cy="310" r="4" fill="#333"/>
+  <circle cx="700" cy="355" r="4" fill="#333"/>
+
+  <!-- ===== Right: DS3231 RTC ===== -->
+  <rect x="820" y="70" width="160" height="360" rx="8" fill="#ffffff" stroke="#333" stroke-width="2"/>
+  <text x="900" y="96" font-size="16" font-weight="bold" text-anchor="middle" fill="#111">DS3231 RTC</text>
+  <text x="836" y="124" font-size="13" fill="#555">holds UTC</text>
+
+  <text x="836" y="224" font-size="13" fill="#111">VCC (3.3 V)</text>
+  <text x="836" y="269" font-size="13" fill="#111">GND</text>
+  <text x="836" y="314" font-size="13" fill="#111">SDA</text>
+  <text x="836" y="359" font-size="13" fill="#111">SCL</text>
+
+  <circle cx="820" cy="220" r="4" fill="#333"/>
+  <circle cx="820" cy="265" r="4" fill="#333"/>
+  <circle cx="820" cy="310" r="4" fill="#333"/>
+  <circle cx="820" cy="355" r="4" fill="#333"/>
+
+  <circle cx="820" cy="386" r="4" fill="#aaaaaa"/>
+  <circle cx="820" cy="410" r="4" fill="#aaaaaa"/>
+  <text x="836" y="390" font-size="13" fill="#888">SQW: not connected</text>
+  <text x="836" y="414" font-size="13" fill="#888">32K: not connected</text>
+
+  <!-- ===== Wires: Molex cable (logger to bridge) ===== -->
+  <!-- 1 GND (black) -->
+  <line x1="276" y1="220" x2="470" y2="220" stroke="#111111" stroke-width="4"/>
+  <!-- 2 GPIO26 logger TX (white) to GPIO3 bridge RX: dark outline, light core -->
+  <line x1="276" y1="265" x2="462" y2="265" stroke="#333333" stroke-width="6"/>
+  <line x1="276" y1="265" x2="462" y2="265" stroke="#cccccc" stroke-width="4" marker-end="url(#arrW)"/>
+  <!-- 3 VCC 5 V (red) -->
+  <line x1="276" y1="310" x2="470" y2="310" stroke="#d62728" stroke-width="4"/>
+  <!-- 4 GPIO34 logger RX (green) from GPIO4 bridge TX -->
+  <line x1="470" y1="355" x2="292" y2="355" stroke="#2e9e3e" stroke-width="4" marker-end="url(#arrG)"/>
+
+  <!-- ===== Wires: RTC cable (bridge to DS3231) ===== -->
+  <line x1="700" y1="220" x2="820" y2="220" stroke="#ff8c00" stroke-width="4"/>
+  <line x1="700" y1="265" x2="820" y2="265" stroke="#111111" stroke-width="4"/>
+  <line x1="700" y1="310" x2="820" y2="310" stroke="#1f63d6" stroke-width="4"/>
+  <line x1="700" y1="355" x2="820" y2="355" stroke="#8a2be2" stroke-width="4"/>
+
+  <!-- ===== Wire labels ===== -->
+  <text x="380" y="212" font-size="13" text-anchor="middle" fill="#111">GND</text>
+  <text x="380" y="258" font-size="13" text-anchor="middle" fill="#111">logger TX → bridge RX</text>
+  <text x="380" y="303" font-size="13" text-anchor="middle" fill="#111">5 V (GPIO12 switch)</text>
+  <text x="380" y="348" font-size="13" text-anchor="middle" fill="#111">bridge TX → logger RX</text>
+
+  <text x="760" y="212" font-size="13" text-anchor="middle" fill="#111">3.3 V</text>
+  <text x="760" y="257" font-size="13" text-anchor="middle" fill="#111">GND</text>
+  <text x="760" y="302" font-size="13" text-anchor="middle" fill="#111">SDA</text>
+  <text x="760" y="347" font-size="13" text-anchor="middle" fill="#111">SCL</text>
+
+  <!-- ===== Legend ===== -->
+  <line x1="20" y1="447" x2="42" y2="447" stroke="#111111" stroke-width="4"/>
+  <text x="50" y="452" font-size="13" fill="#111">black: Molex 1 GND</text>
+  <line x1="250" y1="447" x2="272" y2="447" stroke="#333333" stroke-width="6"/>
+  <line x1="250" y1="447" x2="272" y2="447" stroke="#cccccc" stroke-width="4"/>
+  <text x="280" y="452" font-size="13" fill="#111">white: Molex 2 GPIO26 → GPIO3</text>
+  <line x1="500" y1="447" x2="522" y2="447" stroke="#d62728" stroke-width="4"/>
+  <text x="530" y="452" font-size="13" fill="#111">red: Molex 3 5 V</text>
+  <line x1="720" y1="447" x2="742" y2="447" stroke="#2e9e3e" stroke-width="4"/>
+  <text x="750" y="452" font-size="13" fill="#111">green: Molex 4 GPIO34 ← GPIO4</text>
+
+  <line x1="20" y1="473" x2="42" y2="473" stroke="#ff8c00" stroke-width="4"/>
+  <text x="50" y="478" font-size="13" fill="#111">orange: DS3231 VCC 3.3 V</text>
+  <line x1="240" y1="473" x2="262" y2="473" stroke="#111111" stroke-width="4"/>
+  <text x="270" y="478" font-size="13" fill="#111">black: DS3231 GND</text>
+  <line x1="430" y1="473" x2="452" y2="473" stroke="#1f63d6" stroke-width="4"/>
+  <text x="460" y="478" font-size="13" fill="#111">blue: SDA (GPIO6)</text>
+  <line x1="620" y1="473" x2="642" y2="473" stroke="#8a2be2" stroke-width="4"/>
+  <text x="650" y="478" font-size="13" fill="#111">purple: SCL (GPIO7)</text>
+  <line x1="800" y1="473" x2="822" y2="473" stroke="#aaaaaa" stroke-width="3" stroke-dasharray="4 3"/>
+  <text x="830" y="478" font-size="13" fill="#111">grey: not connected</text>
+
+  <!-- ===== Warning banner ===== -->
+  <rect x="20" y="500" width="960" height="54" rx="4" fill="#fff4e5" stroke="#d9822b"/>
+  <text x="500" y="521" font-size="14" font-weight="bold" text-anchor="middle" fill="#5a2d00">Flash each board over its own USB.</text>
+  <text x="500" y="541" font-size="14" font-weight="bold" text-anchor="middle" fill="#5a2d00">Never connect the SuperMini USB while the Molex cable powers it (5 V back-feed).</text>
+</svg>
