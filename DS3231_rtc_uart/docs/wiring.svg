@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="Helvetica, Arial, sans-serif">
   <title>Wiring: Freematics ONE+ Model A, ESP32-C3 SuperMini and DS3231</title>
-  <defs>
-    <marker id="arrG" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#2e9e3e"/>
-    </marker>
-    <marker id="arrW" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
-    </marker>
-  </defs>
 
   <!-- background and heading -->
   <rect x="0" y="0" width="1000" height="560" fill="#ffffff"/>
@@ -94,12 +86,14 @@
   <!-- 1 GND (black) -->
   <line x1="276" y1="220" x2="470" y2="220" stroke="#111111" stroke-width="4"/>
   <!-- 2 GPIO26 logger TX (white) to GPIO3 bridge RX: dark outline, light core -->
-  <line x1="276" y1="265" x2="462" y2="265" stroke="#333333" stroke-width="6"/>
-  <line x1="276" y1="265" x2="462" y2="265" stroke="#cccccc" stroke-width="4" marker-end="url(#arrW)"/>
+  <line x1="276" y1="265" x2="470" y2="265" stroke="#333333" stroke-width="6"/>
+  <line x1="276" y1="265" x2="470" y2="265" stroke="#cccccc" stroke-width="4"/>
+  <polygon points="440,258 454,265 440,272" fill="#333333"/>
   <!-- 3 VCC 5 V (red) -->
   <line x1="276" y1="310" x2="470" y2="310" stroke="#d62728" stroke-width="4"/>
   <!-- 4 GPIO34 logger RX (green) from GPIO4 bridge TX -->
-  <line x1="470" y1="355" x2="292" y2="355" stroke="#2e9e3e" stroke-width="4" marker-end="url(#arrG)"/>
+  <line x1="276" y1="355" x2="470" y2="355" stroke="#2e9e3e" stroke-width="4"/>
+  <polygon points="320,348 306,355 320,362" fill="#2e9e3e" stroke="#1d6b29" stroke-width="1"/>
 
   <!-- ===== Wires: RTC cable (bridge to DS3231) ===== -->
   <line x1="700" y1="220" x2="820" y2="220" stroke="#ff8c00" stroke-width="4"/>
@@ -109,9 +103,9 @@
 
   <!-- ===== Wire labels ===== -->
   <text x="380" y="212" font-size="13" text-anchor="middle" fill="#111">GND</text>
-  <text x="380" y="258" font-size="13" text-anchor="middle" fill="#111">logger TX → bridge RX</text>
+  <text x="373" y="250" font-size="13" text-anchor="middle" fill="#111">logger TX → bridge RX</text>
   <text x="380" y="303" font-size="13" text-anchor="middle" fill="#111">5 V (GPIO12 switch)</text>
-  <text x="380" y="348" font-size="13" text-anchor="middle" fill="#111">bridge TX → logger RX</text>
+  <text x="373" y="340" font-size="13" text-anchor="middle" fill="#111">bridge TX → logger RX</text>
 
   <text x="760" y="212" font-size="13" text-anchor="middle" fill="#111">3.3 V</text>
   <text x="760" y="257" font-size="13" text-anchor="middle" fill="#111">GND</text>
