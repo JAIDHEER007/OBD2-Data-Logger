@@ -2,6 +2,8 @@
 // system clock -> DS3231. Priority is NTP, then DS3231, then unsynced (flagged, never hidden).
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
+#include "ntpmulti.h"
 #include "bridge.h"
 
 struct RtcReading {
@@ -15,8 +17,14 @@ void ts_mark_rtc_offset();                       // remember "RTC-derived time m
 
 bool ts_wifi_connect(uint32_t timeout_ms);       // STA connect; false on timeout. Never prints the password.
 bool ts_wifi_connected();
-void ts_ntp_start();                             // SNTP on pool.ntp.org + time.google.com, UTC
-bool ts_ntp_wait(uint32_t timeout_ms);           // true once an NTP sync has completed (source = NTP)
-bool ts_ntp_resync(uint32_t timeout_ms);         // restart SNTP and wait for a fresh sync
+void ts_ntp_init();                              // UTC timezone
+
+struct TsNtpInfo {
+  NtpResult res;
+  const char* server;                            // "none" on failure
+  const char* applied;                           // "step" | "slew" | "none"
+};
+bool ts_ntp_sync(TsNtpInfo* info);               // blocking (~1.5 s, worst ~5 s): multi-sample NTP, apply, source = NTP. Updates the schedule.
+void ts_ntp_fmt(const TsNtpInfo* i, char* out, size_t n);   // "offset_ms=.. delay_ms=.. server=.. stratum=.. samples=../.. spread_ms=.."
+bool ts_ntp_due(bool allowed);                   // scheduler: hourly, retry, WiFi reconnect. allowed=false defers (key test)
 bool ts_ntp_have_drift(int64_t* rtc_minus_ntp_ms);   // drift measured at the first NTP sync after ts_mark_rtc_offset()
-bool ts_take_sync_event();                       // true once per NTP sync since the last call

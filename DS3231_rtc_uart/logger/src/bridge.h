@@ -15,7 +15,7 @@ struct BridgeTime {
   int64_t edge_us;              // esp_timer time of the second boundary the reply marks
 };
 
-void bridge_begin(int rx, int tx, int pwr);    // pwr + GPIO12 HIGH (Molex 5 V on) + UART on rx/tx. Waits nothing.
+void bridge_begin(int rx, int tx, int pwr);    // UART on rx/tx (+ alt-map power pin if not GPIO12). Molex power: molexpwr.h. Waits nothing.
 int  bridge_coproc_ati(char* reply, size_t sz);  // GPIO15 HIGH, UART2 13/14, "ATI", 1 s. Returns devtype (0 = none); blocks ~1 s
 void bridge_pins(int* rx, int* tx);            // pins currently in use
 uint32_t bridge_rx_bytes();                    // raw bytes seen on the bridge RX since the last detect/probe start
@@ -29,3 +29,12 @@ const char* bridge_fw();                       // fw version from the PONG ("" i
 const char* bridge_last_error();               // short reason for the last failed call
 bool bridge_get(BridgeTime* out);              // GET on the seconds edge, with retries
 bool bridge_set_next_second();                 // SET aligned to the system clock's next second edge, with retries
+
+// ---- Background (non-blocking) layer: call bridge_bg_poll() every loop() pass ----
+void bridge_bg_poll();                  // drain RX, assemble lines, handle $HB and the background PONG. Never prints.
+void bridge_bg_ping_send();             // send a PING now; the PONG is looked for within 300 ms by bridge_bg_poll()
+bool bridge_bg_ping_pending();
+int  bridge_bg_ping_result();           // consumes: 0 = none yet, 1 = PONG, 2 = miss (timeout)
+bool bridge_bg_take_hb();               // consumes: true if a valid $HB arrived
+void bridge_bg_quiet_hb(uint32_t ms);   // clear the HB flag and ignore HBs for ms
+void bridge_mark_detached();            // state -> NO_BRIDGE

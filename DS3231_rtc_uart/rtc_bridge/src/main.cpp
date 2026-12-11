@@ -18,9 +18,12 @@ static const uint32_t RTC_RETRY_MS      = 5000;   // re-probe interval while the
 static const uint8_t  LED_PIN           = 8;      // SuperMini onboard LED, active LOW
 static const uint32_t LED_BLINK_MS      = 30;     // valid request
 static const uint32_t LED_GARBAGE_MS    = 300;    // bad checksum / format on TL (bytes arrive but garbled)
-static const uint32_t HB_PERIOD_MS      = 250;    // boot heartbeat (wiring diagnostic)
-static const uint32_t HB_MAX_MS         = 30000;  // heartbeat gives up after this uptime
-static const uint32_t HB_LED_PERIOD_MS  = 500;    // 2 Hz, 50% duty while the heartbeat is active
+static const uint32_t HB_FAST_MS        = 250;    // heartbeat period during the boot burst
+static const uint32_t HB_SLOW_MS        = 1000;   // heartbeat period afterwards (lets the logger find us when hot-plugged)
+static const uint32_t HB_BURST_MS       = 30000;  // boot burst length (also the window for the USB HB echo)
+static const uint32_t HB_IDLE_MS        = 60000;  // claimed bridge with no valid TL request this long becomes unclaimed
+static const uint32_t HB_LED_PERIOD_MS  = 500;    // 2 Hz, 50% duty during the burst
+static const uint32_t HB_LED_BLINK_MS   = 40;     // LED blink per HB in the slow phase
 static const uint32_t RX_REPORT_MS      = 5000;   // "# tl rx_bytes" debug period
 static const size_t   LINE_BUF          = TL_MAX_LINE + 3;  // line + '\r' + NUL (+1 spare)
 
@@ -31,7 +34,8 @@ static bool     rtcOk = false;
 static uint32_t lastRtcTry = 0;
 static uint32_t ledOffAt = 0;
 static bool     ledOn = false;
-static bool     hbActive = true;
+static bool     claimed = false;     // set by the first valid TL request (USB never claims)
+static uint32_t lastValidTl = 0;     // millis() of the last valid TL request
 static uint32_t lastHb = 0;
 static uint32_t lastRxReport = 0;
 static uint32_t lastRxReported = 0;
@@ -79,29 +83,37 @@ static void ledService() {
     if ((int32_t)(millis() - ledOffAt) >= 0) { digitalWrite(LED_PIN, HIGH); ledOn = false; }
     return;
   }
-  // While the heartbeat runs, the LED shows "firmware is alive" independent of the link.
-  if (hbActive) digitalWrite(LED_PIN, (millis() % HB_LED_PERIOD_MS) < HB_LED_PERIOD_MS / 2 ? LOW : HIGH);
+  // Burst phase: steady 2 Hz blink shows "firmware is alive". (Slow phase blinks per HB.)
+  if (!claimed && millis() < HB_BURST_MS) digitalWrite(LED_PIN, (millis() % HB_LED_PERIOD_MS) < HB_LED_PERIOD_MS / 2 ? LOW : HIGH);
 }
 
 // ---- Heartbeat ----
-static void hbStop(const char* reason) {
-  if (!hbActive) return;
-  hbActive = false;
+// Unclaimed: HB every 250 ms for the first 30 s after boot, then every 1 s forever.
+// Claimed: silent. A claimed bridge idle for 60 s resumes at the 1 s rate.
+static void hbClaim() {
+  lastValidTl = millis();
+  if (claimed) return;
+  claimed = true;
   digitalWrite(LED_PIN, HIGH);
-  Serial.printf("# hb stop reason=%s\n", reason);
+  Serial.println("# hb stop reason=tl_request");
 }
 static void hbService() {
-  if (!hbActive) return;
   uint32_t now = millis();
-  if (now >= HB_MAX_MS) { hbStop("timeout"); return; }
-  if (now - lastHb < HB_PERIOD_MS) return;
+  if (claimed) {
+    if (now - lastValidTl < HB_IDLE_MS) return;
+    claimed = false;
+    Serial.println("# hb resume reason=idle");
+  }
+  bool burst = now < HB_BURST_MS;
+  if (now - lastHb < (burst ? HB_FAST_MS : HB_SLOW_MS)) return;
   lastHb = now;
   char body[24], line[TL_MAX_LINE + 8];
-  snprintf(body, sizeof(body), "HB,%lu", (unsigned long)now);
+  snprintf(body, sizeof(body), "%s,%lu", TL_RSP_HB, (unsigned long)now);
   size_t n = tl_build_line(body, line, sizeof(line));
   if (n == 0) return;
   TL.write((const uint8_t*)line, n);
-  Serial.write((const uint8_t*)line, n);
+  if (burst) Serial.write((const uint8_t*)line, n);   // keep the console readable afterwards
+  else ledBlink(HB_LED_BLINK_MS);
 }
 
 // ---- DS3231 low-level ----
@@ -257,7 +269,7 @@ static void processLine(Src src, LineReader& rd) {
   TlParse p = tl_parse_line(rd.buf, body, sizeof(body));
   rd.done();   // body is copied; free the reader before a possibly long GET
   if (src == SRC_TL) {
-    if (p == TL_PARSE_OK) hbStop("tl_request");
+    if (p == TL_PARSE_OK) hbClaim();
     else ledBlink(LED_GARBAGE_MS);
   }
   switch (p) {

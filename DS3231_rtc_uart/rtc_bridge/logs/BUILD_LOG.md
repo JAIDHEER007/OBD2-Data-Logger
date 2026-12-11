@@ -26,3 +26,11 @@
 - Upload command: `pio run -d DS3231_rtc_uart/rtc_bridge -t upload --upload-port /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_44:B1:76:01:EA:B8-if00` (resolves to /dev/ttyACM0; `upload_flags = --no-stub` from platformio.ini)
 - Upload result: SUCCESS after 7.35 s (single attempt, connected, hash verified, hard reset via RTS)
 - Molex cable was unplugged per user; ONE+ (ttyUSB0) not touched.
+
+## 2026-12-10 18:52 · build + upload (supermini, v1.1.0)
+
+- Build `~/.platformio/penv/bin/pio run -d DS3231_rtc_uart/rtc_bridge` and upload in one run: **SUCCESS** (build plus upload 7.4 s)
+  - RAM:   [          ]   4.8% (used 15852 bytes from 327680 bytes)
+  - Flash: [===       ]  25.4% (used 332661 bytes from 1310720 bytes)
+- Upload `~/.platformio/penv/bin/pio run -d DS3231_rtc_uart/rtc_bridge -t upload --upload-port /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_44:B1:76:01:EA:B8-if00` (resolves to /dev/ttyACM0), single attempt, `--no-stub` from platformio.ini: **SUCCESS**
+- Molex cable was reported unplugged by the user. Logger (ttyUSB0) was not touched by this run.

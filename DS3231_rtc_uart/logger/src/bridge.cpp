@@ -8,6 +8,9 @@
 #define SET_MIN_LEAD_US   8000     // if the next second is closer than line time + this, use the one after
 #define SET_COARSE_US     5000     // sleep with delay(1) until this close to the start instant, then spin
 
+// The bridge's unsolicited heartbeat body is "HB,<uptime_ms>". If the shared header defines it, use that.
+#define BG_PING_TIMEOUT_MS  TL_PING_TIMEOUT_MS   // background PING: same wait as the blocking one
+
 // ---- State ----
 static HardwareSerial TL(1);
 static BridgeState s_state = BRIDGE_NO_BRIDGE;
@@ -20,6 +23,7 @@ const char* bridge_state_name(BridgeState s) {
 BridgeState bridge_state() { return s_state; }
 const char* bridge_fw() { return s_fw; }
 const char* bridge_last_error() { return s_err; }
+void bridge_mark_detached() { s_state = BRIDGE_NO_BRIDGE; s_fw[0] = '\0'; }
 
 static void set_err(const char* e) { strncpy(s_err, e, sizeof(s_err) - 1); s_err[sizeof(s_err) - 1] = '\0'; }
 
@@ -49,9 +53,8 @@ size_t bridge_rx_first(char* hex, size_t sz) {
 }
 
 void bridge_begin(int rx, int tx, int pwr) {
-  pinMode(TL_LOGGER_PWR_PIN, OUTPUT);
-  digitalWrite(TL_LOGGER_PWR_PIN, HIGH);                       // Molex 5 V on (GPIO12 is a strapping pin: only after boot)
-  if (pwr != TL_LOGGER_PWR_PIN) { pinMode(pwr, OUTPUT); digitalWrite(pwr, HIGH); }   // both power pins on is harmless
+  // GPIO12 (Molex 5 V) is owned by molexpwr.cpp; only the alt-map power pin is driven here.
+  if (pwr != TL_LOGGER_PWR_PIN) { pinMode(pwr, OUTPUT); digitalWrite(pwr, HIGH); }
   TL.end();                                                    // no-op on first call; needed to remap
   s_rx = rx; s_tx = tx;
   TL.setRxBufferSize(256);
@@ -92,6 +95,23 @@ int bridge_coproc_ati(char* reply, size_t sz) {
 // ---- Line transport ----
 static void drop_stale() { while (TL.available()) rx_note(TL.read()); }
 
+// ---- Background reader state (see "Background reader" below) ----
+static bool s_bg_pending = false;        // a background PING is in flight
+static uint32_t s_bg_deadline = 0;
+static int s_bg_result = 0;              // 0 none, 1 PONG, 2 miss
+static bool s_hb_event = false;
+static uint32_t s_hb_ignore_until = 0;
+static char s_bg_buf[TL_MAX_LINE + 4];
+static size_t s_bg_n = 0;
+static bool s_bg_in = false;
+
+// Every blocking request starts here: it owns the UART until it returns, so a background PING in
+// flight is cancelled (not counted as a miss) and half-assembled background input is dropped.
+static void begin_request() {
+  s_bg_pending = false; s_bg_n = 0; s_bg_in = false;
+  drop_stale();
+}
+
 // Waits up to timeout_ms for a valid reply whose body starts with `expect` (or is an ERR reply).
 // *dollar_us = esp_timer time at which the '$' was read. Noise and bad-checksum lines are skipped.
 static bool read_reply(const char* expect, uint32_t timeout_ms, char* body, size_t bodysz, int64_t* dollar_us) {
@@ -127,7 +147,7 @@ BridgeState bridge_ping() {
   char line[TL_MAX_LINE + 8], body[TL_MAX_LINE + 1];
   size_t n = tl_build_line(TL_CMD_PING, line, sizeof(line));
   for (int i = 0; i < TL_PING_RETRIES; i++) {
-    drop_stale();
+    begin_request();
     TL.write((const uint8_t*)line, n);
     int64_t t;
     if (!read_reply(TL_RSP_PONG ",", TL_PING_TIMEOUT_MS, body, sizeof(body), &t)) continue;
@@ -149,7 +169,7 @@ bool bridge_get(BridgeTime* out) {
   char line[TL_MAX_LINE + 8], body[TL_MAX_LINE + 1];
   size_t n = tl_build_line(TL_CMD_GET, line, sizeof(line));
   for (int attempt = 0; attempt <= TL_GET_RETRIES; attempt++) {
-    drop_stale();
+    begin_request();
     TL.write((const uint8_t*)line, n);
     int64_t dollar_us;
     if (!read_reply(TL_RSP_TIME ",", TL_GET_TIMEOUT_MS, body, sizeof(body), &dollar_us)) continue;
@@ -191,7 +211,7 @@ bool bridge_set_next_second() {
     }
     // The line must END on the edge, so it starts one line-time earlier.
     int64_t start_et = now_et + (next - txus - now_sys);
-    drop_stale();
+    begin_request();
     int64_t rem;
     while ((rem = start_et - esp_timer_get_time()) > SET_COARSE_US) delay(1);
     while (esp_timer_get_time() < start_et) { /* spin the last few ms */ }
@@ -225,6 +245,9 @@ BridgeState bridge_detect(int devtype) {
     char hex[2 * RX_KEEP + 1]; bridge_rx_first(hex, sizeof(hex));
     Serial.printf("# bridge rx_bytes=%u first=%s\n", (unsigned)s_rx_bytes, hex);
   }
+  // Nothing answered: go back to the primary map, so hot-plug detection listens on the right pins.
+  bridge_begin(rx[0], tx[0], pw[0]);
+  Serial.printf("# bridge pins rx=%d tx=%d pwr=%d (no answer, primary map kept)\n", rx[0], tx[0], pw[0]);
   return BRIDGE_NO_BRIDGE;
 }
 
@@ -245,3 +268,44 @@ void bridge_probe_raw(int rx, int tx, char* hex, size_t hexsz, char* ascii, size
   for (size_t i = 0; i < s_nfirst && o + 1 < asciisz; i++) ascii[o++] = (s_first[i] >= 32 && s_first[i] < 127 && s_first[i] != '"') ? (char)s_first[i] : '.';
   if (asciisz) ascii[o] = '\0';
 }
+
+// ---- Background reader ----
+// Non-blocking, runs every loop() pass. Assembles lines, accepts valid checksums only. Handles the
+// bridge's $HB heartbeat and the PONG of a background PING. Silent: it never prints.
+void bridge_bg_poll() {
+  uint32_t now = millis();
+  int guard = 256;                                   // bounded work per pass
+  while (guard-- > 0 && TL.available()) {
+    int c = TL.read();
+    if (c == TL_START) { s_bg_n = 0; s_bg_in = true; s_bg_buf[s_bg_n++] = '$'; continue; }
+    if (!s_bg_in) continue;
+    if (c == '\n') {
+      s_bg_in = false; s_bg_buf[s_bg_n] = '\0';
+      char body[TL_MAX_LINE + 1];
+      if (tl_parse_line(s_bg_buf, body, sizeof(body)) != TL_PARSE_OK) continue;
+      if (strncmp(body, TL_RSP_HB ",", strlen(TL_RSP_HB) + 1) == 0) {
+        if ((int32_t)(now - s_hb_ignore_until) >= 0) s_hb_event = true;
+      } else if (strncmp(body, TL_RSP_PONG ",", 5) == 0 && s_bg_pending) {
+        s_bg_pending = false; s_bg_result = 1;
+      }
+    } else if (s_bg_n < sizeof(s_bg_buf) - 1) {
+      s_bg_buf[s_bg_n++] = (char)c;
+    } else {
+      s_bg_in = false;                               // overlong: discard
+    }
+  }
+  if (s_bg_pending && (int32_t)(now - s_bg_deadline) >= 0) { s_bg_pending = false; s_bg_result = 2; }
+}
+
+void bridge_bg_ping_send() {
+  char line[TL_MAX_LINE + 8];
+  size_t n = tl_build_line(TL_CMD_PING, line, sizeof(line));
+  TL.write((const uint8_t*)line, n);                 // a few bytes into the TX FIFO: does not block
+  s_bg_pending = true; s_bg_result = 0;
+  s_bg_deadline = millis() + BG_PING_TIMEOUT_MS;
+}
+bool bridge_bg_ping_pending() { return s_bg_pending; }
+int bridge_bg_ping_result() { int r = s_bg_result; s_bg_result = 0; return r; }
+bool bridge_bg_take_hb() { bool e = s_hb_event; s_hb_event = false; return e; }
+// After an attach: forget HBs that were already in flight when the bridge got our first request.
+void bridge_bg_quiet_hb(uint32_t ms) { s_hb_event = false; s_hb_ignore_until = millis() + ms; }

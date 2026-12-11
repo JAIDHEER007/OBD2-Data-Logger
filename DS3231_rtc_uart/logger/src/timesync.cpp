@@ -1,7 +1,8 @@
 #include "timesync.h"
 #include <Arduino.h>
 #include <WiFi.h>
-#include "esp_sntp.h"
+#include <sys/time.h>
+#include "ntpmulti.h"
 #include "esp_timer.h"
 #include "clock.h"
 #include "console.h"
@@ -16,17 +17,17 @@
 #endif
 
 // ---- Configuration ----
-#define NTP_SERVER_1   "pool.ntp.org"
-#define NTP_SERVER_2   "time.google.com"
+#define NTP_RESYNC_MS      (60UL * 60UL * 1000UL)   // periodic sync
+#define NTP_RETRY_MS       60000UL                 // after a failed sync
+#define NTP_RETRY_MAX      5                       // failed retries before falling back to the hourly period
+#define NTP_STEP_LIMIT_US  5000        // offsets beyond +-5 ms are stepped, smaller ones slewed (after the first sync)
 
 // ---- State ----
-static volatile uint32_t s_sync_count = 0;     // incremented by the SNTP callback (lwIP task)
-static uint32_t s_events_seen = 0;
 static int64_t s_rtc_offset_us = 0;            // (RTC-derived system time) - esp_timer, when marked
 static bool s_rtc_offset_valid = false;
-static volatile bool s_drift_pending = false;
-static volatile int64_t s_drift_ms = 0;
-static volatile bool s_drift_ready = false;
+static bool s_drift_pending = false;
+static int64_t s_drift_ms = 0;
+static bool s_drift_ready = false;
 
 // ---- DS3231 -> system clock ----
 bool ts_read_rtc(RtcReading* r) {
@@ -45,7 +46,7 @@ void ts_apply_rtc(const RtcReading& r) {
 }
 
 void ts_mark_rtc_offset() {
-  s_rtc_offset_us = clock_now_us() - esp_timer_get_time();   // esp_timer is monotonic: unaffected by SNTP steps
+  s_rtc_offset_us = clock_now_us() - esp_timer_get_time();   // esp_timer is monotonic: unaffected by clock steps
   s_rtc_offset_valid = true;
   s_drift_pending = true;
 }
@@ -62,56 +63,81 @@ bool ts_wifi_connect(uint32_t timeout_ms) {
 bool ts_wifi_connected() { return WiFi.status() == WL_CONNECTED; }
 
 // ---- NTP ----
-static void on_sync(struct timeval*) {
-  // Runs in the lwIP task right after SNTP stepped the system clock.
-  if (s_drift_pending && s_rtc_offset_valid) {
+// Scheduling lives here; the sampling is in ntpmulti.cpp. All of it runs from loop() or a command, never from a callback.
+static uint32_t s_next_sync_ms = 0;
+static int s_fail_count = 0;
+static bool s_have_sync = false;               // a sync has succeeded since boot (the first one always steps)
+static bool s_was_connected = false;
+static bool s_sync_pending = true;             // due now (boot sync happens right after WiFi connects)
+
+static bool due(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
+
+void ts_ntp_init() { setenv("TZ", "UTC0", 1); tzset(); }
+
+// Step for the first sync and big offsets; slew small ones so timestamps never jump back.
+static const char* apply_offset(int64_t offset_us) {
+  bool step = !s_have_sync || offset_us > NTP_STEP_LIMIT_US || offset_us < -NTP_STEP_LIMIT_US;
+  if (!step) {
+    struct timeval d;
+    d.tv_sec = (time_t)(offset_us / 1000000LL);
+    d.tv_usec = (suseconds_t)(offset_us % 1000000LL);
+    if (adjtime(&d, nullptr) == 0) return "slew";
+  }
+  clock_set_us(clock_now_us() + offset_us);
+  return "step";
+}
+
+bool ts_ntp_sync(TsNtpInfo* info) {
+  memset(info, 0, sizeof(*info));
+  info->applied = "none";
+  NtpResult r;
+  s_was_connected = ts_wifi_connected();         // this sync covers a pending reconnect
+  if (s_was_connected) r = ntpm_sync();
+  else { memset(&r, 0, sizeof(r)); r.n_total = NTPM_SAMPLES; }
+  info->res = r;
+  info->server = r.ok ? ntpm_server_name(r.server) : "none";
+  if (!r.ok) {
+    s_fail_count++;
+    s_next_sync_ms = millis() + (s_fail_count <= NTP_RETRY_MAX ? NTP_RETRY_MS : NTP_RESYNC_MS);
+    s_sync_pending = false;
+    console_debugf("ntp FAIL samples=%d/%d", r.n_ok, r.n_total);
+    return false;
+  }
+  bool first = !s_have_sync;
+  info->applied = apply_offset(r.offset_us);
+  if (s_drift_pending && s_rtc_offset_valid && first) {
     int64_t ntp_off = clock_now_us() - esp_timer_get_time();
     s_drift_ms = (s_rtc_offset_us - ntp_off) / 1000;
     s_drift_ready = true;
     s_drift_pending = false;
   }
+  s_have_sync = true;
   clock_set_source(SRC_NTP);
-  s_sync_count = s_sync_count + 1;
+  s_fail_count = 0;
+  s_sync_pending = false;
+  s_next_sync_ms = millis() + NTP_RESYNC_MS;
+  char line[128];
+  ts_ntp_fmt(info, line, sizeof(line));
+  console_debugf("ntp ok %s", line);
+  return true;
 }
 
-void ts_ntp_start() {
-  setenv("TZ", "UTC0", 1); tzset();
-  sntp_set_time_sync_notification_cb(on_sync);
-  configTime(0, 0, NTP_SERVER_1, NTP_SERVER_2);
+void ts_ntp_fmt(const TsNtpInfo* i, char* out, size_t n) {
+  snprintf(out, n, "offset_ms=%+.1f delay_ms=%.1f server=%s stratum=%d samples=%d/%d spread_ms=%.1f",
+           i->res.offset_us / 1000.0, i->res.delay_us / 1000.0, i->server, i->res.stratum,
+           i->res.n_ok, i->res.n_total, i->res.spread_us / 1000.0);
 }
 
-bool ts_ntp_wait(uint32_t timeout_ms) {
-  uint32_t start = millis();
-  while (millis() - start < timeout_ms) {
-    if (s_sync_count > 0 || esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
-      if (s_sync_count == 0) clock_set_source(SRC_NTP);
-      return true;
-    }
-    delay(20);
-  }
-  return false;
-}
-
-bool ts_ntp_resync(uint32_t timeout_ms) {
-  uint32_t before = s_sync_count;
-  esp_sntp_restart();
-  uint32_t start = millis();
-  while (millis() - start < timeout_ms) {
-    if (s_sync_count != before) return true;
-    delay(20);
-  }
-  return false;
+bool ts_ntp_due(bool allowed) {
+  bool conn = ts_wifi_connected();
+  if (conn && !s_was_connected) s_sync_pending = true;          // WiFi reconnect: sync again
+  s_was_connected = conn;
+  if (!allowed || !conn) return false;                          // key test active, or nothing to sync with
+  return s_sync_pending || due(s_next_sync_ms);
 }
 
 bool ts_ntp_have_drift(int64_t* v) {
   if (!s_drift_ready) return false;
   *v = s_drift_ms;
-  return true;
-}
-
-bool ts_take_sync_event() {
-  uint32_t c = s_sync_count;
-  if (c == s_events_seen) return false;
-  s_events_seen = c;
   return true;
 }

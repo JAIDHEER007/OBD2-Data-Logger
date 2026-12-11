@@ -38,6 +38,7 @@
 #define TL_RSP_ACK            "ACK"
 #define TL_RSP_TEMP           "TEMP"
 #define TL_RSP_ERR            "ERR"
+#define TL_RSP_HB             "HB"     // unsolicited heartbeat while unclaimed (hot-plug detection)
 
 // ---- Status / reason words ----
 #define TL_RTC_OK             "RTC_OK"
